@@ -1,0 +1,6 @@
+@ArchiCRM.API_HostAddress = http://localhost:5159
+
+GET {{ArchiCRM.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

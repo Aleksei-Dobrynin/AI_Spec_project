@@ -1,0 +1,45 @@
+# =============================================================================
+# Frontend .dockerignore
+# =============================================================================
+
+# Dependencies (installed in container)
+node_modules
+
+# Build output (built in container)
+dist
+build
+
+# Development files
+.env
+.env.local
+*.local
+
+# Test files
+coverage
+cypress/videos
+cypress/screenshots
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+__tests__/
+
+# IDE
+.vscode
+.idea
+*.swp
+
+# Documentation
+*.md
+!README.md
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# TypeScript build info
+*.tsbuildinfo

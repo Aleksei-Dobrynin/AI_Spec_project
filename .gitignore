@@ -1,0 +1,36 @@
+# =============================================================================
+# ArchiCRM - Root .gitignore
+# =============================================================================
+
+# Environment files (secrets)
+.env
+.env.dev
+.env.prod
+.env.local
+.env.*.local
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+
+# Docker local data (if mounted)
+docker/postgres/data/
+docker/grafana/data/
+docker/loki/data/
+docker/prometheus/data/
+
+# Claude/Serena
+.claude/
+.serena/

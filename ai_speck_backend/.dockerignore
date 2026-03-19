@@ -1,0 +1,42 @@
+# =============================================================================
+# Backend .dockerignore
+# =============================================================================
+
+# Build artifacts
+**/bin/
+**/obj/
+**/publish/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# Test results
+**/TestResults/
+**/coverage/
+
+# NuGet
+*.nupkg
+
+# Environment files
+.env
+.env.*
+
+# Documentation
+*.md
+!README.md
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Existing docker-compose (deprecated by root one)
+docker-compose.yml
+prometheus.yml

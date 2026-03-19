@@ -1,0 +1,25 @@
+# =============================================================================
+# Grafana Datasources Auto-Provisioning
+# =============================================================================
+
+apiVersion: 1
+
+datasources:
+  # Prometheus for metrics
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: "15s"
+
+  # Loki for logs (Serilog -> Loki per BACKEND_SPEC.md §5.1)
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      maxLines: 1000

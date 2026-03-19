@@ -1,0 +1,52 @@
+# =============================================================================
+# Root .dockerignore
+# =============================================================================
+
+# Git
+.git
+.gitignore
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.vs/
+
+# .NET build artifacts (IMPORTANT: prevents Windows paths in container)
+**/bin/
+**/obj/
+**/publish/
+
+# Documentation (keep README and DB migrations for postgres init)
+docs/tasks/
+docs/specs/*.md
+*.md
+!README.md
+
+# Environment files (secrets)
+.env
+.env.*
+!.env.example
+
+# CI/CD configs
+.gitlab-ci.yml
+.github/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Serena/Claude
+.serena/
+.claude/
+
+# Test artifacts
+**/TestResults/
+**/coverage/
+
+# Node modules (frontend has its own)
+node_modules/
+
+# Frontend build output
+ai_spec_frontend/dist/

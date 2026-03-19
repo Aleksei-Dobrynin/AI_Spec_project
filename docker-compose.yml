@@ -1,0 +1,197 @@
+# =============================================================================
+# ArchiCRM - Unified Docker Compose
+# =============================================================================
+# Usage:
+#   Development:     docker compose --env-file .env.dev --profile dev up -d
+#   Dev + Obs:       docker compose --env-file .env.dev --profile dev --profile observability up -d
+#   Production:      docker compose --env-file .env.prod --profile prod up -d
+#   Production + Obs: docker compose --env-file .env.prod --profile prod --profile observability up -d
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # Frontend (Nginx serving React SPA)
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_ENV: ${VITE_ENV:-production}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_MAP_CENTER_LAT: ${VITE_MAP_CENTER_LAT:-42.8746}
+        VITE_MAP_CENTER_LNG: ${VITE_MAP_CENTER_LNG:-74.5698}
+        VITE_MAP_DEFAULT_ZOOM: ${VITE_MAP_DEFAULT_ZOOM:-13}
+    image: ${REGISTRY:-registry.gitlab.com}/${CI_PROJECT_PATH:-archicrm}/frontend:${TAG:-latest}
+    container_name: archicrm-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3001}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - archicrm-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    profiles:
+      - dev
+      - prod
+
+  # ---------------------------------------------------------------------------
+  # Backend (.NET 9 API)
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    image: ${REGISTRY:-registry.gitlab.com}/${CI_PROJECT_PATH:-archicrm}/backend:${TAG:-latest}
+    container_name: archicrm-backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-5000}:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
+      - ConnectionStrings__Default=${DB_CONNECTION_STRING:-Host=postgres;Port=5432;Database=archcrm;Username=arch;Password=arch_pass}
+      - Jwt__SecretKey=${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      - Jwt__Issuer=${JWT_ISSUER:-ArchiCRM}
+      - Jwt__Audience=${JWT_AUDIENCE:-ArchiCRM}
+      - Jwt__AccessTokenExpiryMinutes=${JWT_ACCESS_TOKEN_EXPIRY:-15}
+      - Jwt__RefreshTokenExpiryDays=${JWT_REFRESH_TOKEN_EXPIRY:-7}
+      - GrafanaLoki__Url=${LOKI_URL:-http://loki:3100}
+      - Cors__AllowedOrigins=${CORS_ALLOWED_ORIGINS:-http://localhost:3001}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - archicrm-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    profiles:
+      - dev
+      - prod
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL Database
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: archicrm-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_EXTERNAL_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-archcrm}
+      POSTGRES_USER: ${POSTGRES_USER:-arch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./docs/specs/DB_Migration:/db-migrations:ro
+    networks:
+      - archicrm-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-arch} -d ${POSTGRES_DB:-archcrm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    profiles:
+      - dev
+      - prod
+
+  # ---------------------------------------------------------------------------
+  # Grafana (Dashboards) - per BACKEND_SPEC.md §5.3
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: archicrm-grafana
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./docker/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - archicrm-network
+    depends_on:
+      - loki
+      - prometheus
+    profiles:
+      - observability
+
+  # ---------------------------------------------------------------------------
+  # Loki (Log Aggregation) - per BACKEND_SPEC.md §5.1
+  # ---------------------------------------------------------------------------
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: archicrm-loki
+    restart: unless-stopped
+    ports:
+      - "${LOKI_PORT:-3100}:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - loki-data:/loki
+      - ./docker/observability/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+    networks:
+      - archicrm-network
+    profiles:
+      - observability
+
+  # ---------------------------------------------------------------------------
+  # Prometheus (Metrics) - per BACKEND_SPEC.md §5.2
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: archicrm-prometheus
+    restart: unless-stopped
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+    volumes:
+      - prometheus-data:/prometheus
+      - ./docker/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - archicrm-network
+    profiles:
+      - observability
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  archicrm-network:
+    driver: bridge
+    name: archicrm-network
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  postgres-data:
+    name: archicrm-postgres-data
+  grafana-data:
+    name: archicrm-grafana-data
+  loki-data:
+    name: archicrm-loki-data
+  prometheus-data:
+    name: archicrm-prometheus-data
